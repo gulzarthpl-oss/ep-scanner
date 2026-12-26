@@ -2,37 +2,76 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>EP स्कैनर</title>
 <style>
-:root{color-scheme:light dark;--bg:#f3f6f8;--fg:#132430;--card:#fff;--mut:#5b6b76;--line:#d5dee4;--go:#08796b;--wait:#9a6700;--bad:#b3261e}
-@media(prefers-color-scheme:dark){:root{--bg:#0f1c24;--fg:#e6eef2;--card:#172833;--mut:#9db0bb;--line:#2b404d;--go:#4fd1bd;--wait:#e8b84b;--bad:#ff8a80}}
-body{font-family:system-ui,sans-serif;background:var(--bg);color:var(--fg);max-width:760px;margin:auto;padding:16px}
-h1{margin:0}p,small{color:var(--mut)}
-input,select{font:inherit;padding:10px;border:1px solid var(--line);border-radius:6px;background:var(--card);color:var(--fg)}
-.s{background:var(--card);border-left:5px solid var(--mut);padding:12px;margin:10px 0}
-.go{border-color:var(--go)}.go b i{color:var(--go)}.wait{border-color:var(--wait)}.bad{border-color:var(--bad)}
-b{display:flex;justify-content:space-between;font-size:1.15rem}i{font-style:normal;font-size:.9rem}
-a{color:inherit}dl{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:10px 0 0}
-dt{color:var(--mut);font-size:.8rem}dd{margin:0;font-variant-numeric:tabular-nums}
+:root{color-scheme:light dark;--bg:#fff;--fg:#31333f;--side:#f0f2f6;--line:#e3e5ea;--link:#1c5fc4}
+@media(prefers-color-scheme:dark){:root{--bg:#0e1117;--fg:#fafafa;--side:#262730;--line:#3a3c47;--link:#6fb1ff}}
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,sans-serif;background:var(--bg);color:var(--fg);display:flex}
+aside{width:280px;flex:none;background:var(--side);padding:20px;min-height:100vh}
+main{flex:1;min-width:0;padding:24px}
+summary{font-weight:700;font-size:1.2rem;cursor:pointer}
+label{display:block;margin-top:14px;font-size:.9rem}
+input{width:100%;padding:9px;font:inherit;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--fg)}
+.w{overflow-x:auto;border:1px solid var(--line);border-radius:8px}
+table{border-collapse:collapse;width:100%;font-size:.9rem;white-space:nowrap}
+th,td{border:1px solid var(--line);padding:8px 10px;text-align:right}
+th{font-weight:400;opacity:.7}td:nth-child(-n+3),th:nth-child(-n+3){text-align:left}
+a{color:var(--link);text-decoration:none}
+button{margin-top:10px;padding:9px 14px;font:inherit;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--fg)}
+h2{margin-top:28px}
+@media(max-width:700px){body{display:block}aside{width:auto;min-height:0}main{padding:14px}}
 </style></head><body>
-<h1>EP स्कैनर</h1><p id="u">लोड हो रहा है…</p>
-<input id="q" placeholder="स्टॉक खोजें" aria-label="स्टॉक खोजें">
-<select id="f" aria-label="Status"><option value="">सभी</option><option>BREAKOUT</option><option>RANGE BREAKOUT</option><option>READY</option><option>NEW</option><option>WAIT</option><option>FAILED</option></select>
-<div id="list"></div>
-<small>शैक्षिक जानकारी, निवेश सलाह नहीं। हर स्टॉक की खबर खुद जाँचें।</small>
+<aside><details id="side" open><summary>⚙️ स्कैनर सेटिंग्स</summary><div id="set"></div></details></aside>
+<main><h1>📈 EP स्कैनर</h1><p id="u">लोड हो रहा है…</p><input id="q" placeholder="स्टॉक खोजें" aria-label="स्टॉक खोजें"><div id="out"></div>
+<p><small>शैक्षिक जानकारी, निवेश सलाह नहीं।</small></p></main>
 <script>
-const order=['BREAKOUT','RANGE BREAKOUT','READY','NEW','WAIT','FAILED'];
-const cls=s=>s==='FAILED'?'bad':s==='WAIT'||s==='NEW'?'wait':'go';
-let rows=[];
-function draw(){
- const t=q.value.toUpperCase(),s=f.value;
- const v=rows.filter(r=>r.symbol.includes(t)&&(!s||r.status===s));
- list.innerHTML=v.map(r=>`<div class="s ${cls(r.status)}"><b><a target="_blank" href="https://www.tradingview.com/chart/?symbol=NSE:${encodeURIComponent(r.symbol.replace(/[-&]/g,'_'))}">${r.symbol}</a><i>${r.status}</i></b><dl>`+
- [['भाव',r.price],['Entry',r.entry??'-'],['Stop loss',r.sl],['Gap %',r.gap],['Volume गुना',r.volx],['EP से दिन',r.days]]
- .map(([k,x])=>`<div><dt>${k}</dt><dd>${x}</dd></div>`).join('')+'</dl></div>').join('')||'<p>इस समय कोई सेटअप नहीं मिला।</p>';
+const SET=[['gap','गैप-अप % (कम से कम)',4],['volx','वॉल्यूम गुना (50 दिन औसत का)',3],['run','EP से पहले 3 महीने की अधिकतम तेज़ी %',30],['look','आख़िरी कितने दिनों में EP देखें',30],['price','न्यूनतम भाव ₹',50],['turn','न्यूनतम टर्नओवर (करोड़ ₹)',5],['range','टाइट रेंज अधिकतम %',10]];
+const saved=(()=>{try{return JSON.parse(localStorage.ep)||{}}catch(e){return{}}})();
+set.innerHTML=SET.map(([k,t,d])=>`<label>${t}<input type="number" step="any" id="${k}" value="${saved[k]??d}"></label>`).join('');
+if(innerWidth<=700)side.open=false;
+let data=[],shown={};
+const avg=a=>a.reduce((s,x)=>s+x,0)/a.length,r=x=>Math.round(x*100)/100;
+function analyse(sym,raw,c){
+ const b=raw.map(([d,o,h,l,c,v])=>({d,o,h,l,c,v})),n=b.length-1;
+ if(n<70)return;
+ let e=-1,gap,volx,run;
+ for(let i=n;i>Math.max(64,n-c.look);i--){
+  const av=avg(b.slice(i-50,i).map(x=>x.v)),p=b[i-1].c,x=b[i];
+  gap=(x.o/p-1)*100;volx=x.v/av;run=(p/b[i-64].c-1)*100;
+  if(gap>=c.gap&&volx>=c.volx&&run<=c.run&&x.c>=(x.h+x.l)/2&&x.c>=c.price&&av*p/1e7>=c.turn){e=i;break}
+ }
+ if(e<0)return;
+ const last=b[n],days=n-e,gl=b[e].l;
+ let stage='WAIT',entry=null,sl=gl;
+ if(b.slice(e+1).some(x=>x.c<gl))stage='FAILED';
+ else if(!days)stage='NEW';
+ else if(days>=3){
+  const rec=b.slice(Math.max(e+1,n-5),n),hi=Math.max(...rec.map(x=>x.h)),lo=Math.min(...rec.map(x=>x.l));
+  const tight=(hi/lo-1)*100<=c.range,near=[10,20].some(m=>Math.abs(last.c/avg(b.slice(-m).map(x=>x.c))-1)<=.04);
+  if(tight&&last.c>hi&&last.v>avg(b.slice(n-50,n).map(x=>x.v))){
+   stage=last.c>Math.max(...b.slice(e,n).map(x=>x.h))?'BREAKOUT':'RANGE BREAKOUT';entry=last.c;sl=Math.min(lo,last.l)}
+  else if(tight&&near&&last.c>=lo){stage='READY';entry=hi;sl=lo}
+ }
+ const ema=b.reduce((m,x)=>m+(x.c-m)*2/21,b[0].c);
+ return{symbol:sym,stage,ep_date:b[e].d,days_ago:days,vol_x_avg:r(volx),'gap_%':r(gap),'prior_3m_%':r(run),'above_ema_%':r((last.c/ema-1)*100),price:last.c,entry_above:entry??'-',stop_loss:r(sl),'risk_%':entry>sl?r((entry-sl)/entry*100):'-'};
 }
-fetch('data.json',{cache:'no-store'}).then(r=>r.json()).then(d=>{
- rows=d.rows.sort((a,b)=>order.indexOf(a.status)-order.indexOf(b.status)||a.days-b.days);
- u.textContent=`अपडेट ${d.updated} IST, ${d.total} स्टॉक जाँचे`+(d.failed.length?`, डेटा नहीं मिला: ${d.failed.join(', ')}`:'');
- draw();
-}).catch(()=>u.textContent='डेटा नहीं मिला। Actions टैब में स्कैन चलाएँ।');
-q.oninput=f.onchange=draw;
+const GROUPS=[['m','✅ मैच',['BREAKOUT','RANGE BREAKOUT','READY']],['w','👀 वॉच-लिस्ट',['NEW','WAIT']],['f','❌ फ़ेल',['FAILED']]];
+function table(rows){
+ if(!rows.length)return'<p>कोई स्टॉक नहीं।</p>';
+ const k=Object.keys(rows[0]);
+ return'<div class="w"><table><tr>'+k.map(x=>`<th>${x}</th>`).join('')+'</tr>'+rows.map(o=>'<tr>'+k.map(x=>x==='symbol'?`<td><a target="_blank" href="https://www.tradingview.com/chart/?symbol=NSE:${encodeURIComponent(o[x].replace(/[-&]/g,'_'))}">${o[x]}</a></td>`:`<td>${o[x]}</td>`).join('')+'</tr>').join('')+'</table></div>';
+}
+function draw(){
+ const c={};SET.forEach(([k,,d])=>{const v=document.getElementById(k).value;c[k]=v===''?d:+v});
+ try{localStorage.ep=JSON.stringify(c)}catch(e){}
+ const all=data.map(([s,b])=>analyse(s,b,c)).filter(x=>x&&x.symbol.includes(q.value.toUpperCase())).sort((a,b)=>a.days_ago-b.days_ago);
+ out.innerHTML=GROUPS.map(([id,t,st])=>{shown[id]=all.filter(x=>st.includes(x.stage));return`<h2>${t} (${shown[id].length})</h2>${table(shown[id])}${shown[id].length?`<button onclick="csv('${id}')">⬇️ CSV डाउनलोड करें</button>`:''}`}).join('');
+}
+function csv(id){
+ const v=shown[id],a=document.createElement('a');
+ a.href=URL.createObjectURL(new Blob([[Object.keys(v[0]),...v.map(Object.values)].join('\n')],{type:'text/csv'}));
+ a.download='ep_'+id+'.csv';a.click();
+}
+fetch('data.json',{cache:'no-store'}).then(x=>x.json()).then(d=>{
+ data=d.stocks;u.textContent=`अपडेट ${d.updated} IST, ${d.total} स्टॉक जाँचे`+(d.failed.length?`, डेटा नहीं मिला: ${d.failed.join(', ')}`:'');draw();
+}).catch(()=>u.textContent='डेटा नहीं मिला। Actions टैब में स्कैन दोबारा चलाएँ।');
+set.oninput=q.oninput=draw;
 </script></body></html>
