@@ -1,0 +1,38 @@
+<!doctype html><html lang="hi"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>EP स्कैनर</title>
+<style>
+:root{color-scheme:light dark;--bg:#f3f6f8;--fg:#132430;--card:#fff;--mut:#5b6b76;--line:#d5dee4;--go:#08796b;--wait:#9a6700;--bad:#b3261e}
+@media(prefers-color-scheme:dark){:root{--bg:#0f1c24;--fg:#e6eef2;--card:#172833;--mut:#9db0bb;--line:#2b404d;--go:#4fd1bd;--wait:#e8b84b;--bad:#ff8a80}}
+body{font-family:system-ui,sans-serif;background:var(--bg);color:var(--fg);max-width:760px;margin:auto;padding:16px}
+h1{margin:0}p,small{color:var(--mut)}
+input,select{font:inherit;padding:10px;border:1px solid var(--line);border-radius:6px;background:var(--card);color:var(--fg)}
+.s{background:var(--card);border-left:5px solid var(--mut);padding:12px;margin:10px 0}
+.go{border-color:var(--go)}.go b i{color:var(--go)}.wait{border-color:var(--wait)}.bad{border-color:var(--bad)}
+b{display:flex;justify-content:space-between;font-size:1.15rem}i{font-style:normal;font-size:.9rem}
+a{color:inherit}dl{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:10px 0 0}
+dt{color:var(--mut);font-size:.8rem}dd{margin:0;font-variant-numeric:tabular-nums}
+</style></head><body>
+<h1>EP स्कैनर</h1><p id="u">लोड हो रहा है…</p>
+<input id="q" placeholder="स्टॉक खोजें" aria-label="स्टॉक खोजें">
+<select id="f" aria-label="Status"><option value="">सभी</option><option>BREAKOUT</option><option>RANGE BREAKOUT</option><option>READY</option><option>NEW</option><option>WAIT</option><option>FAILED</option></select>
+<div id="list"></div>
+<small>शैक्षिक जानकारी, निवेश सलाह नहीं। हर स्टॉक की खबर खुद जाँचें।</small>
+<script>
+const order=['BREAKOUT','RANGE BREAKOUT','READY','NEW','WAIT','FAILED'];
+const cls=s=>s==='FAILED'?'bad':s==='WAIT'||s==='NEW'?'wait':'go';
+let rows=[];
+function draw(){
+ const t=q.value.toUpperCase(),s=f.value;
+ const v=rows.filter(r=>r.symbol.includes(t)&&(!s||r.status===s));
+ list.innerHTML=v.map(r=>`<div class="s ${cls(r.status)}"><b><a target="_blank" href="https://www.tradingview.com/chart/?symbol=NSE:${encodeURIComponent(r.symbol.replace(/[-&]/g,'_'))}">${r.symbol}</a><i>${r.status}</i></b><dl>`+
+ [['भाव',r.price],['Entry',r.entry??'-'],['Stop loss',r.sl],['Gap %',r.gap],['Volume गुना',r.volx],['EP से दिन',r.days]]
+ .map(([k,x])=>`<div><dt>${k}</dt><dd>${x}</dd></div>`).join('')+'</dl></div>').join('')||'<p>इस समय कोई सेटअप नहीं मिला।</p>';
+}
+fetch('data.json',{cache:'no-store'}).then(r=>r.json()).then(d=>{
+ rows=d.rows.sort((a,b)=>order.indexOf(a.status)-order.indexOf(b.status)||a.days-b.days);
+ u.textContent=`अपडेट ${d.updated} IST, ${d.total} स्टॉक जाँचे`+(d.failed.length?`, डेटा नहीं मिला: ${d.failed.join(', ')}`:'');
+ draw();
+}).catch(()=>u.textContent='डेटा नहीं मिला। Actions टैब में स्कैन चलाएँ।');
+q.oninput=f.onchange=draw;
+</script></body></html>
